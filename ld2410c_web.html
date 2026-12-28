@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HLK-LD2410C — Monitor Web Bluetooth</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --mov: #dc2626;
+      --stat: #2563eb;
+      --both: #7c3aed;
+      --ok: #059669;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: 1.35rem;
+      margin: 0;
+    }
+
+    .subtitle {
+      font-size: 0.875rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    #btnConnect {
+      background: var(--stat);
+      color: #fff;
+    }
+
+    #btnDisconnect {
+      background: #e5e7eb;
+      color: var(--text);
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.92rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #9ca3af;
+      flex-shrink: 0;
+    }
+
+    .dot.connected { background: var(--ok); }
+    .dot.error { background: var(--mov); }
+
+    .state-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .state-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .metric-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    .metric-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .metric-value {
+      font-size: 2.2rem;
+      font-weight: 800;
+      line-height: 1.1;
+      margin-bottom: 10px;
+    }
+
+    .moving .metric-value { color: var(--mov); }
+    .stationary .metric-value { color: var(--stat); }
+
+    .energy-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      transition: width 0.12s linear;
+    }
+
+    .moving .bar-fill { background: var(--mov); }
+    .stationary .bar-fill { background: var(--stat); }
+
+    canvas {
+      width: 100%;
+      height: 120px;
+      display: block;
+    }
+
+    .footer-info {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .debug-box {
+      margin-top: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      background: #111827;
+      color: #d1d5db;
+      padding: 10px 12px;
+      border-radius: 8px;
+      max-height: 150px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .cfg-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .cfg-field label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .cfg-field input,
+    .cfg-field select {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.9rem;
+      background: #fff;
+      color: var(--text);
+    }
+
+    .cfg-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+
+    .cfg-table th,
+    .cfg-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: center;
+    }
+
+    .cfg-table th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.78rem;
+    }
+
+    .cfg-table input[type="number"] {
+      width: 72px;
+      padding: 4px 6px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      text-align: center;
+      font-size: 0.85rem;
+    }
+
+    .cfg-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-secondary {
+      background: #e5e7eb;
+      color: var(--text);
+    }
+
+    .btn-primary {
+      background: var(--stat);
+      color: #fff;
+    }
+
+    .warning {
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      color: #92400e;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      margin-bottom: 14px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>HLK-LD2410C — Monitor BLE</h1>
+        <div class="subtitle">Wersja przeglądarkowa (Web Bluetooth API)</div>
+      </div>
+      <div class="actions">
+        <button id="btnConnect">Połącz z czujnikiem</button>
+        <button id="btnWake" disabled style="background:#059669;color:#fff;">Wybudź (FFF2)</button>
+        <button id="btnDisconnect" disabled>Rozłącz</button>
+      </div>
+    </header>
+
+    <div id="browserWarning" class="warning">
+      Ta przeglądarka nie obsługuje <strong>Web Bluetooth API</strong>. Otwórz plik w
+      <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong> lub <strong>Opera</strong>
+      (z HTTPS lub lokalnie przez <code>localhost</code> / plik na PC).
+    </div>
+
+    <div class="card status-bar">
+      <span id="statusDot" class="dot"></span>
+      <span id="statusText">Rozłączono — kliknij „Połącz z czujnikiem”</span>
+    </div>
+
+    <div class="card">
+      <div class="state-label">Stan detekcji</div>
+      <div id="stateValue" class="state-value">—</div>
+    </div>
+
+    <div class="grid">
+      <div class="metric-card moving">
+        <div class="metric-title">Obiekt ruchomy</div>
+        <div id="movDist" class="metric-value">— cm</div>
+        <div class="energy-row">
+          <span>Energia</span>
+          <span id="movEnergy">0 / 100</span>
+        </div>
+        <div class="bar-bg">
+          <div id="movBar" class="bar-fill"></div>
+        </div>
+      </div>
+
+      <div class="metric-card stationary">
+        <div class="metric-title">Obiekt nieruchomy</div>
+        <div id="statDist" class="metric-value">— cm</div>
+        <div class="energy-row">
+          <span>Energia</span>
+          <span id="statEnergy">0 / 100</span>
+        </div>
+        <div class="bar-bg">
+          <div id="statBar" class="bar-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="rangeTitle" class="state-label" style="margin-bottom: 8px;">Wizualizacja zasięgu (0 – 600 cm)</div>
+      <canvas id="rangeCanvas"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="state-label" style="margin-bottom: 10px;">Konfiguracja czujnika (odczyt / zapis)</div>
+
+      <div class="cfg-row">
+        <div class="cfg-field">
+          <label for="cfgResolution">Rozdzielczość strefy</label>
+          <select id="cfgResolution">
+            <option value="0">75 cm (0,75 m — do 600 cm)</option>
+            <option value="1">20 cm (0,20 m — do 160 cm)</option>
+          </select>
+        </div>
+        <div class="cfg-field">
+          <label for="cfgMaxMov">Maks. bramka ruchu (2–8)</label>
+          <input id="cfgMaxMov" type="number" min="2" max="8" value="8" />
+        </div>
+        <div class="cfg-field">
+          <label for="cfgMaxStat">Maks. bramka bezruchu (2–8)</label>
+          <input id="cfgMaxStat" type="number" min="2" max="8" value="8" />
+        </div>
+        <div class="cfg-field">
+          <label for="cfgTimeout">Czas podtrzymania (s)</label>
+          <input id="cfgTimeout" type="number" min="0" max="65535" value="5" />
+        </div>
+      </div>
+
+      <table class="cfg-table">
+        <thead>
+          <tr>
+            <th>Bramka</th>
+            <th>Zakres (cm)</th>
+            <th>Czułość ruchu (0–100)</th>
+            <th>Czułość bezruchu (0–100)</th>
+          </tr>
+        </thead>
+        <tbody id="gatesBody"></tbody>
+      </table>
+
+      <div class="cfg-actions">
+        <button id="btnReadCfg" class="btn-secondary" disabled>Odczytaj konfigurację</button>
+        <button id="btnSaveCfg" class="btn-primary" disabled>Zapisz wszystko</button>
+        <span id="cfgStatus" style="font-size:0.84rem;color:var(--muted);"></span>
+      </div>
+    </div>
+
+    <div class="footer-info">
+      <span id="detDist">Ogólna odległość detekcji: — cm</span>
+      <span id="frameCount">Odebrane ramki: 0</span>
+    </div>
+
+    <div id="debugBox" class="debug-box">Log BLE: gotowy...</div>
+  </div>
+
+  <script>
+    const SERVICE_UUID = "0000fff0-0000-1000-8000-00805f9b34fb";
+    const NOTIFY_CHAR_UUID = "0000fff1-0000-1000-8000-00805f9b34fb";
+    const WRITE_CHAR_UUID = "0000fff2-0000-1000-8000-00805f9b34fb";
+    let maxRangeCm = 600;
+    let gateStepCm = 75;
+
+    // Komendy protokołu HLK-LD2410C (wysyłane na FFF2)
+    const CMD_AUTH_HILINK = new Uint8Array([
+      0xfd, 0xfc, 0xfb, 0xfa, 0x08, 0x00, 0xa8, 0x00,
+      0x48, 0x69, 0x4c, 0x69, 0x6e, 0x6b,
+      0x04, 0x03, 0x02, 0x01,
+    ]);
+    const CMD_ENABLE_CONFIG = new Uint8Array([
+      0xfd, 0xfc, 0xfb, 0xfa, 0x04, 0x00, 0xff, 0x00, 0x01, 0x00, 0x04, 0x03, 0x02, 0x01,
+    ]);
+    const CMD_END_CONFIG = new Uint8Array([
+      0xfd, 0xfc, 0xfb, 0xfa, 0x02, 0x00, 0xfe, 0x00, 0x04, 0x03, 0x02, 0x01,
+    ]);
+
+    const TARGET_STATES = {
+      0x00: { text: "Brak obecności", color: "#6b7280" },
+      0x01: { text: "Ruch", color: "#dc2626" },
+      0x02: { text: "Nieruchomy", color: "#2563eb" },
+      0x03: { text: "Ruch + nieruchomy", color: "#7c3aed" },
+    };
+
+    const btnConnect = document.getElementById("btnConnect");
+    const btnWake = document.getElementById("btnWake");
+    const btnDisconnect = document.getElementById("btnDisconnect");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const stateValue = document.getElementById("stateValue");
+    const movDist = document.getElementById("movDist");
+    const movEnergy = document.getElementById("movEnergy");
+    const movBar = document.getElementById("movBar");
+    const statDist = document.getElementById("statDist");
+    const statEnergy = document.getElementById("statEnergy");
+    const statBar = document.getElementById("statBar");
+    const detDist = document.getElementById("detDist");
+    const frameCountEl = document.getElementById("frameCount");
+    const debugBox = document.getElementById("debugBox");
+    const canvas = document.getElementById("rangeCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const rangeTitle = document.getElementById("rangeTitle");
+    const cfgResolution = document.getElementById("cfgResolution");
+    const cfgMaxMov = document.getElementById("cfgMaxMov");
+    const cfgMaxStat = document.getElementById("cfgMaxStat");
+    const cfgTimeout = document.getElementById("cfgTimeout");
+    const gatesBody = document.getElementById("gatesBody");
+    const btnReadCfg = document.getElementById("btnReadCfg");
+    const btnSaveCfg = document.getElementById("btnSaveCfg");
+    const cfgStatus = document.getElementById("cfgStatus");
+
+    const defaultMov = [50, 50, 40, 30, 20, 15, 15, 15, 15];
+    const defaultStat = [0, 0, 40, 40, 30, 30, 20, 20, 20];
+    const movInputs = [];
+    const statInputs = [];
+    const rangeCells = [];
+
+    for (let g = 0; g < 9; g++) {
+      const tr = document.createElement("tr");
+      const tdGate = document.createElement("td");
+      tdGate.textContent = g;
+      const tdRange = document.createElement("td");
+      rangeCells.push(tdRange);
+
+      const tdMov = document.createElement("td");
+      const inMov = document.createElement("input");
+      inMov.type = "number";
+      inMov.min = 0;
+      inMov.max = 100;
+      inMov.value = defaultMov[g];
+      movInputs.push(inMov);
+      tdMov.appendChild(inMov);
+
+      const tdStat = document.createElement("td");
+      const inStat = document.createElement("input");
+      inStat.type = "number";
+      inStat.min = 0;
+      inStat.max = 100;
+      inStat.value = defaultStat[g];
+      statInputs.push(inStat);
+      tdStat.appendChild(inStat);
+
+      tr.append(tdGate, tdRange, tdMov, tdStat);
+      gatesBody.appendChild(tr);
+    }
+
+    function updateGateLabels() {
+      const is20 = cfgResolution.value === "1";
+      gateStepCm = is20 ? 20 : 75;
+      maxRangeCm = gateStepCm * 8;
+      rangeTitle.textContent = `Wizualizacja zasięgu (0 – ${maxRangeCm} cm)`;
+      for (let g = 0; g < 9; g++) {
+        rangeCells[g].textContent = `${g * gateStepCm} – ${(g + 1) * gateStepCm}`;
+      }
+      drawScale(lastData);
+    }
+
+    cfgResolution.addEventListener("change", updateGateLabels);
+
+    let rawPackets = 0;
+    function logDebug(msg) {
+      const now = new Date().toLocaleTimeString("pl-PL");
+      const lines = debugBox.textContent.split("\n");
+      lines.push(`[${now}] ${msg}`);
+      if (lines.length > 30) lines.splice(0, lines.length - 30);
+      debugBox.textContent = lines.join("\n");
+      debugBox.scrollTop = debugBox.scrollHeight;
+    }
+
+    function toHex(u8) {
+      return Array.from(u8)
+        .map((b) => b.toString(16).padStart(2, "0").toUpperCase())
+        .join(" ");
+    }
+
+    if (!navigator.bluetooth) {
+      document.getElementById("browserWarning").style.display = "block";
+      btnConnect.disabled = true;
+    }
+
+    let device = null;
+    let notifyChar = null;
+    let writeChar = null;
+    let rxBuffer = [];
+    let frameCount = 0;
+    let lastData = null;
+
+    function setStatus(text, mode = "") {
+      statusText.textContent = text;
+      statusDot.className = "dot" + (mode ? " " + mode : "");
+    }
+
+    function findHeader(buf) {
+      for (let i = 0; i <= buf.length - 4; i++) {
+        if (buf[i] === 0xf4 && buf[i + 1] === 0xf3 && buf[i + 2] === 0xf2 && buf[i + 3] === 0xf1) {
+          return i;
+        }
+      }
+      return -1;
+    }
+
+    function isFooterAt(buf, idx) {
+      return (
+        buf[idx] === 0xf8 &&
+        buf[idx + 1] === 0xf7 &&
+        buf[idx + 2] === 0xf6 &&
+        buf[idx + 3] === 0xf5
+      );
+    }
+
+    function parsePayload(payload) {
+      if (payload.length < 13) return null;
+      const dataType = payload[0];
+      const head = payload[1];
+      if ((dataType !== 0x01 && dataType !== 0x02) || head !== 0xaa) return null;
+
+      const state = payload[2];
+      const movingDist = payload[3] | (payload[4] << 8);
+      const movingEnergy = payload[5];
+      const statDist = payload[6] | (payload[7] << 8);
+      const statEnergy = payload[8];
+      const detectionDist = payload[9] | (payload[10] << 8);
+
+      return { state, movingDist, movingEnergy, statDist, statEnergy, detectionDist };
+    }
+
+    let pendingAck = null;
+
+    function findSeq(buf, seq) {
+      for (let i = 0; i <= buf.length - seq.length; i++) {
+        let ok = true;
+        for (let j = 0; j < seq.length; j++) {
+          if (buf[i + j] !== seq[j]) { ok = false; break; }
+        }
+        if (ok) return i;
+      }
+      return -1;
+    }
+
+    function seqAt(buf, idx, seq) {
+      for (let j = 0; j < seq.length; j++) {
+        if (buf[idx + j] !== seq[j]) return false;
+      }
+      return true;
+    }
+
+    const DATA_HDR = [0xf4, 0xf3, 0xf2, 0xf1];
+    const DATA_FTR = [0xf8, 0xf7, 0xf6, 0xf5];
+    const CMD_HDR = [0xfd, 0xfc, 0xfb, 0xfa];
+    const CMD_FTR = [0x04, 0x03, 0x02, 0x01];
+
+    function feedBytes(uint8Array) {
+      for (let i = 0; i < uint8Array.length; i++) {
+        rxBuffer.push(uint8Array[i]);
+      }
+
+      while (true) {
+        const dStart = findSeq(rxBuffer, DATA_HDR);
+        const cStart = findSeq(rxBuffer, CMD_HDR);
+
+        if (dStart === -1 && cStart === -1) {
+          if (rxBuffer.length > 4) {
+            rxBuffer = rxBuffer.slice(rxBuffer.length - 4);
+          }
+          break;
+        }
+
+        const isCmd = cStart !== -1 && (dStart === -1 || cStart < dStart);
+        const start = isCmd ? cStart : dStart;
+        const ftr = isCmd ? CMD_FTR : DATA_FTR;
+
+        if (start > 0) {
+          rxBuffer = rxBuffer.slice(start);
+        }
+        if (rxBuffer.length < 6) break;
+
+        const payloadLen = rxBuffer[4] | (rxBuffer[5] << 8);
+        const frameLen = 4 + 2 + payloadLen + 4;
+        if (rxBuffer.length < frameLen) break;
+
+        if (!seqAt(rxBuffer, frameLen - 4, ftr)) {
+          rxBuffer.shift();
+          continue;
+        }
+
+        const payload = rxBuffer.slice(6, 6 + payloadLen);
+        rxBuffer = rxBuffer.slice(frameLen);
+
+        if (isCmd) {
+          const ackCmd = payload[0] | (payload[1] << 8);
+          const status = payload[2] | (payload[3] << 8);
+          logDebug(`ACK 0x${ackCmd.toString(16).padStart(4, "0")} status=${status} (${payload.length} B)`);
+          if (pendingAck && pendingAck.expectedCmd === ackCmd) {
+            const { resolve } = pendingAck;
+            pendingAck = null;
+            resolve({ ackCmd, status, payload });
+          }
+        } else {
+          const parsed = parsePayload(payload);
+          if (parsed) {
+            frameCount++;
+            lastData = parsed;
+            updateUI(parsed);
+          }
+        }
+      }
+    }
+
+    function updateUI(d) {
+      const st = TARGET_STATES[d.state] || { text: `Nieznany (0x${d.state.toString(16)})`, color: "#6b7280" };
+      stateValue.textContent = st.text;
+      stateValue.style.color = st.color;
+
+      movDist.textContent = `${d.movingDist} cm`;
+      movEnergy.textContent = `${d.movingEnergy} / 100`;
+      movBar.style.width = `${Math.min(100, d.movingEnergy)}%`;
+
+      statDist.textContent = `${d.statDist} cm`;
+      statEnergy.textContent = `${d.statEnergy} / 100`;
+      statBar.style.width = `${Math.min(100, d.statEnergy)}%`;
+
+      detDist.textContent = `Ogólna odległość detekcji: ${d.detectionDist} cm`;
+      frameCountEl.textContent = `Odebrane ramki: ${frameCount}`;
+
+      drawScale(d);
+    }
+
+    function drawScale(d) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(rect.width, 260);
+      const h = Math.max(rect.height, 100);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      ctx.clearRect(0, 0, w, h);
+      const margin = 24;
+      const usable = w - margin * 2;
+      const axisY = h * 0.68;
+
+      ctx.strokeStyle = "#9ca3af";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(margin, axisY);
+      ctx.lineTo(w - margin, axisY);
+      ctx.stroke();
+
+      ctx.fillStyle = "#6b7280";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+
+      const step = maxRangeCm <= 200 ? 20 : 100;
+      for (let cm = 0; cm <= maxRangeCm; cm += step) {
+        const x = margin + (cm / maxRangeCm) * usable;
+        ctx.beginPath();
+        ctx.moveTo(x, axisY - 6);
+        ctx.lineTo(x, axisY + 6);
+        ctx.stroke();
+        ctx.fillText(`${cm}`, x, axisY + 22);
+      }
+
+      if (!d) return;
+
+      const xPos = (cm) => {
+        const clamped = Math.max(0, Math.min(maxRangeCm, cm));
+        return margin + (clamped / maxRangeCm) * usable;
+      };
+
+      if (d.state === 0x02 || d.state === 0x03) {
+        const x = xPos(d.statDist);
+        ctx.fillStyle = "#2563eb";
+        ctx.beginPath();
+        ctx.arc(x, axisY - 22, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillText(`N: ${d.statDist} cm`, x, axisY - 38);
+      }
+
+      if (d.state === 0x01 || d.state === 0x03) {
+        const x = xPos(d.movingDist);
+        ctx.fillStyle = "#dc2626";
+        ctx.beginPath();
+        ctx.arc(x, axisY - 22, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "bold 12px system-ui, sans-serif";
+        const labelY = d.state === 0x03 ? axisY - 56 : axisY - 38;
+        ctx.fillText(`R: ${d.movingDist} cm`, x, labelY);
+      }
+    }
+
+    function onNotification(event) {
+      const value = event.target.value;
+      const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+      rawPackets++;
+      if (rawPackets <= 5 || rawPackets % 20 === 0) {
+        logDebug(`Pakiet #${rawPackets} (${bytes.length} B): ${toHex(bytes)}`);
+      }
+      feedBytes(bytes);
+    }
+
+    function onDisconnected() {
+      setStatus("Rozłączono");
+      logDebug("Połączenie BLE przerwane.");
+      btnConnect.disabled = false;
+      btnWake.disabled = true;
+      btnReadCfg.disabled = true;
+      btnSaveCfg.disabled = true;
+      btnDisconnect.disabled = true;
+      notifyChar = null;
+      writeChar = null;
+      device = null;
+    }
+
+    btnConnect.addEventListener("click", async () => {
+      try {
+        setStatus("Wybierz czujnik HLK-LD2410C w oknie przeglądarki...");
+        device = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: "HLK-LD2410" }, { services: [SERVICE_UUID] }],
+          optionalServices: [SERVICE_UUID],
+        });
+
+        device.addEventListener("gattserverdisconnected", onDisconnected);
+        setStatus(`Łączenie z ${device.name || "urządzeniem"}...`);
+        logDebug(`Wybrano urządzenie: ${device.name || "(bez nazwy)"}`);
+
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        const chars = await service.getCharacteristics();
+        logDebug(`Charakterystyki w FFF0: ${chars.map((c) => c.uuid.slice(4, 8)).join(", ")}`);
+
+        rxBuffer = [];
+        frameCount = 0;
+        rawPackets = 0;
+
+        let subscribed = 0;
+        for (const ch of chars) {
+          if (ch.properties.notify || ch.properties.indicate) {
+            await ch.startNotifications();
+            ch.addEventListener("characteristicvaluechanged", onNotification);
+            subscribed++;
+            logDebug(`Nasłuch na charakterystyce: ${ch.uuid}`);
+            if (!notifyChar) notifyChar = ch;
+          }
+          if (ch.uuid === WRITE_CHAR_UUID || ch.properties.write || ch.properties.writeWithoutResponse) {
+            writeChar = ch;
+          }
+        }
+
+        if (subscribed === 0) {
+          notifyChar = await service.getCharacteristic(NOTIFY_CHAR_UUID);
+          await notifyChar.startNotifications();
+          notifyChar.addEventListener("characteristicvaluechanged", onNotification);
+          logDebug(`Wymuszono nasłuch na: ${NOTIFY_CHAR_UUID}`);
+        }
+
+        btnConnect.disabled = true;
+        btnWake.disabled = !writeChar;
+        btnReadCfg.disabled = !writeChar;
+        btnSaveCfg.disabled = !writeChar;
+        btnDisconnect.disabled = false;
+        setStatus(`Połączono z ${device.name || "HLK-LD2410C"} — oczekiwanie na dane`, "connected");
+      } catch (err) {
+        if (err && err.name === "NotFoundError") {
+          setStatus("Anulowano wybór urządzenia");
+        } else {
+          setStatus(`Błąd: ${err.message || err}`, "error");
+          logDebug(`Błąd: ${err.message || err}`);
+        }
+      }
+    });
+
+    btnWake.addEventListener("click", async () => {
+      if (!writeChar) return;
+      try {
+        const writeFn = writeChar.properties.writeWithoutResponse
+          ? (data) => writeChar.writeValueWithoutResponse(data)
+          : (data) => writeChar.writeValue(data);
+
+        logDebug("1/3 Wysyłanie hasła BLE 'HiLink' (0xA8) na FFF2...");
+        await writeFn(CMD_AUTH_HILINK);
+        await new Promise((r) => setTimeout(r, 250));
+        logDebug("2/3 Wysyłanie CMD_ENABLE_CONFIG na FFF2...");
+        await writeFn(CMD_ENABLE_CONFIG);
+        await new Promise((r) => setTimeout(r, 250));
+        logDebug("3/3 Wysyłanie CMD_END_CONFIG na FFF2 (start raportów)...");
+        await writeFn(CMD_END_CONFIG);
+      } catch (err) {
+        logDebug(`Błąd zapisu FFF2: ${err.message || err}`);
+      }
+    });
+
+    function buildCmd(cmdWord, valueBytes = []) {
+      const len = 2 + valueBytes.length;
+      return new Uint8Array([
+        0xfd, 0xfc, 0xfb, 0xfa,
+        len & 0xff, (len >> 8) & 0xff,
+        cmdWord & 0xff, (cmdWord >> 8) & 0xff,
+        ...valueBytes,
+        0x04, 0x03, 0x02, 0x01,
+      ]);
+    }
+
+    function u32le(val) {
+      return [val & 0xff, (val >> 8) & 0xff, (val >> 16) & 0xff, (val >> 24) & 0xff];
+    }
+
+    async function writeBytes(data) {
+      if (!writeChar) throw new Error("Brak charakterystyki FFF2");
+      if (writeChar.properties.writeWithoutResponse) {
+        await writeChar.writeValueWithoutResponse(data);
+      } else {
+        await writeChar.writeValue(data);
+      }
+    }
+
+    function sendCmd(cmdWord, valueBytes = [], timeoutMs = 1500) {
+      return new Promise(async (resolve, reject) => {
+        const expectedAck = cmdWord | 0x0100;
+        const timer = setTimeout(() => {
+          if (pendingAck && pendingAck.expectedCmd === expectedAck) pendingAck = null;
+          reject(new Error(`Timeout ACK dla 0x${cmdWord.toString(16)}`));
+        }, timeoutMs);
+
+        pendingAck = {
+          expectedCmd: expectedAck,
+          resolve: (res) => { clearTimeout(timer); resolve(res); },
+        };
+
+        try {
+          await writeBytes(buildCmd(cmdWord, valueBytes));
+        } catch (err) {
+          clearTimeout(timer);
+          pendingAck = null;
+          reject(err);
+        }
+      });
+    }
+
+    btnReadCfg.addEventListener("click", async () => {
+      try {
+        btnReadCfg.disabled = true;
+        btnSaveCfg.disabled = true;
+        cfgStatus.textContent = "Odczytywanie...";
+        await sendCmd(0x00ff, [0x01, 0x00]); // Enable config
+
+        // 1) Parametry bramek i czułości (0x61)
+        const p = await sendCmd(0x0061);
+        const pl = p.payload;
+        if (pl.length >= 28) {
+          cfgMaxMov.value = pl[6];
+          cfgMaxStat.value = pl[7];
+          for (let g = 0; g < 9; g++) {
+            movInputs[g].value = pl[8 + g];
+            statInputs[g].value = pl[17 + g];
+          }
+          cfgTimeout.value = pl[26] | (pl[27] << 8);
+        }
+
+        // 2) Rozdzielczość strefy (0xAB)
+        try {
+          const r = await sendCmd(0x00ab);
+          if (r.payload.length >= 6) {
+            cfgResolution.value = String(r.payload[4] ? 1 : 0);
+            updateGateLabels();
+          }
+        } catch (_) {
+          logDebug("Nie udało się odczytać rozdzielczości (0xAB) — zostawiono bieżącą.");
+        }
+
+        await sendCmd(0x00fe); // End config
+        cfgStatus.textContent = "Odczytano konfigurację ✓";
+        logDebug("Odczytano konfigurację czujnika.");
+      } catch (err) {
+        cfgStatus.textContent = `Błąd: ${err.message}`;
+        logDebug(`Błąd odczytu konfiguracji: ${err.message}`);
+        try { await writeBytes(CMD_END_CONFIG); } catch (_) {}
+      } finally {
+        btnReadCfg.disabled = !writeChar;
+        btnSaveCfg.disabled = !writeChar;
+      }
+    });
+
+    btnSaveCfg.addEventListener("click", async () => {
+      try {
+        btnReadCfg.disabled = true;
+        btnSaveCfg.disabled = true;
+        cfgStatus.textContent = "Zapisywanie...";
+        await sendCmd(0x00ff, [0x01, 0x00]); // Enable config
+
+        // 1) Rozdzielczość strefy (0xAA)
+        const resVal = cfgResolution.value === "1" ? 1 : 0;
+        await sendCmd(0x00aa, [resVal, 0x00]);
+
+        // 2) Maks. bramka ruchu, bezruchu i czas podtrzymania (0x60)
+        const maxMov = Math.max(2, Math.min(8, Number(cfgMaxMov.value) || 8));
+        const maxStat = Math.max(2, Math.min(8, Number(cfgMaxStat.value) || 8));
+        const timeout = Math.max(0, Math.min(65535, Number(cfgTimeout.value) || 5));
+        await sendCmd(0x0060, [
+          0x00, 0x00, ...u32le(maxMov),
+          0x01, 0x00, ...u32le(maxStat),
+          0x02, 0x00, ...u32le(timeout),
+        ]);
+
+        // 3) Czułość każdej bramki 0..8 (0x64)
+        for (let g = 0; g < 9; g++) {
+          const mv = Math.max(0, Math.min(100, Number(movInputs[g].value) || 0));
+          const st = Math.max(0, Math.min(100, Number(statInputs[g].value) || 0));
+          await sendCmd(0x0064, [
+            0x00, 0x00, ...u32le(g),
+            0x01, 0x00, ...u32le(mv),
+            0x02, 0x00, ...u32le(st),
+          ]);
+        }
+
+        await sendCmd(0x00fe); // End config
+        updateGateLabels();
+        cfgStatus.textContent = "Zapisano wszystkie parametry ✓";
+        logDebug("Zapisano rozdzielczość, bramki i czułość.");
+      } catch (err) {
+        cfgStatus.textContent = `Błąd: ${err.message}`;
+        logDebug(`Błąd zapisu konfiguracji: ${err.message}`);
+        try { await writeBytes(CMD_END_CONFIG); } catch (_) {}
+      } finally {
+        btnReadCfg.disabled = !writeChar;
+        btnSaveCfg.disabled = !writeChar;
+      }
+    });
+
+    btnDisconnect.addEventListener("click", () => {
+      if (device && device.gatt && device.gatt.connected) {
+        device.gatt.disconnect();
+      }
+    });
+
+    window.addEventListener("resize", () => drawScale(lastData));
+    updateGateLabels();
+  </script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71441dd5ea8ad22',t:'MTc5ODQ5OTYyNA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71441dd5ea8ad22',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
